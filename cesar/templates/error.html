@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Petición demasiado grande · César{% endblock %}
+{% block content %}
+<section class="panel">
+    <p class="eyebrow">ERROR 413</p>
+    <h1>El mensaje es demasiado grande.</h1>
+    <p>Reduce el tamaño del formulario y vuelve a intentarlo.</p>
+    <a href="{{ url_for('main.index') }}">Volver al laboratorio</a>
+</section>
+{% endblock %}

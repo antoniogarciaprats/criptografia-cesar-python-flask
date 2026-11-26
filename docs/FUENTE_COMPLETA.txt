@@ -1,0 +1,770 @@
+CÉSAR FLASK · CÓDIGO FUENTE COMPLETO
+Los archivos se presentan con sus rutas relativas a la carpeta cesar_flask.
+
+==============================================================================
+ARCHIVO: requirements.txt
+==============================================================================
+
+Flask==3.1.3
+
+
+==============================================================================
+ARCHIVO: requirements-lock.txt
+==============================================================================
+
+# Entorno de ejecución comprobado con Python 3.12.14.
+# Incluye dependencias directas y transitivas; no incluye herramientas de pruebas.
+Flask==3.1.3
+Werkzeug==3.1.9
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+itsdangerous==2.2.0
+click==8.5.1
+blinker==1.9.0
+
+
+==============================================================================
+ARCHIVO: requirements-dev.txt
+==============================================================================
+
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.6
+
+
+==============================================================================
+ARCHIVO: pyproject.toml
+==============================================================================
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+
+==============================================================================
+ARCHIVO: .gitignore
+==============================================================================
+
+.venv/
+.idea/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+.coverage
+htmlcov/
+.env
+
+
+==============================================================================
+ARCHIVO: .run/Cesar_Flask.run.xml
+==============================================================================
+
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Cesar Flask" type="PythonConfigurationType" factoryName="Python">
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/run.py" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="PARAMETERS" value="" />
+    <option name="IS_MODULE_SDK" value="true" />
+    <option name="MODULE_MODE" value="false" />
+    <option name="ADD_CONTENT_ROOTS" value="true" />
+    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <envs>
+      <env name="PYTHONUNBUFFERED" value="1" />
+    </envs>
+    <method v="2" />
+  </configuration>
+</component>
+
+
+==============================================================================
+ARCHIVO: run.py
+==============================================================================
+
+"""Punto de entrada para ejecutar y depurar en PyCharm."""
+
+from cesar import create_app
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=False)
+
+
+==============================================================================
+ARCHIVO: cesar/domain.py
+==============================================================================
+
+"""Cifrado César independiente de Flask y de cualquier entrada/salida."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Alphabet:
+    """Alfabeto ordenado con correspondencia uno a uno entre ambas cajas."""
+
+    upper: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.upper, str):
+            raise TypeError("El alfabeto debe ser una cadena.")
+        lower = self.upper.lower()
+        if (
+            len(self.upper) < 2
+            or not self.upper.isalpha()
+            or not self.upper.isupper()
+            or len(set(self.upper)) != len(self.upper)
+            or any(len(char.lower()) != 1 for char in self.upper)
+            or len(set(lower)) != len(self.upper)
+            or set(self.upper) & set(lower)
+        ):
+            raise ValueError("Usa letras mayúsculas únicas con minúsculas unívocas.")
+
+    @property
+    def size(self) -> int:
+        return len(self.upper)
+
+    def rotated(self, shift: int) -> str:
+        """Rota circularmente el alfabeto; admite desplazamientos negativos."""
+        offset = shift % self.size
+        return self.upper[offset:] + self.upper[:offset]
+
+
+LATIN = Alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+SPANISH = Alphabet("ABCDEFGHIJKLMNÑOPQRSTUVWXYZ")
+ALPHABETS = {"latin": LATIN, "spanish": SPANISH}
+
+
+@dataclass(frozen=True, slots=True)
+class CaesarCipher:
+    """Sustitución por desplazamiento; uso exclusivamente educativo."""
+
+    shift: int = 3
+    alphabet: Alphabet = SPANISH
+
+    def __post_init__(self) -> None:
+        # bool hereda de int, pero True y False no son claves de esta API.
+        if type(self.shift) is not int:
+            raise TypeError("El desplazamiento debe ser un entero.")
+        if not isinstance(self.alphabet, Alphabet):
+            raise TypeError("Debes proporcionar un objeto Alphabet.")
+
+    @property
+    def effective_shift(self) -> int:
+        return self.shift % self.alphabet.size
+
+    def encrypt(self, text: str) -> str:
+        """Cifra conservando caja y caracteres ajenos al alfabeto."""
+        return self._transform(text, self.effective_shift)
+
+    def decrypt(self, text: str) -> str:
+        """Descifra con el mismo alfabeto y la misma clave de cifrado."""
+        return self._transform(text, -self.effective_shift)
+
+    def _transform(self, text: str, shift: int) -> str:
+        if not isinstance(text, str):
+            raise TypeError("El texto debe ser una cadena.")
+        source = self.alphabet.upper
+        target = self.alphabet.rotated(shift)
+        table = str.maketrans(source + source.lower(), target + target.lower())
+        return text.translate(table)
+
+
+==============================================================================
+ARCHIVO: cesar/__init__.py
+==============================================================================
+
+"""Factoría de la aplicación web."""
+
+from flask import Flask, Response, render_template
+from werkzeug.exceptions import RequestEntityTooLarge
+
+from .web import bp
+
+
+def create_app(test_config: dict | None = None) -> Flask:
+    app = Flask(__name__)
+    app.config.from_mapping(
+        MAX_CONTENT_LENGTH=256 * 1024,
+        MAX_FORM_MEMORY_SIZE=256 * 1024,
+        MAX_FORM_PARTS=10,
+        MAX_TEXT_LENGTH=10_000,
+    )
+    if test_config is not None:
+        app.config.update(test_config)
+    app.register_blueprint(bp)
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def request_too_large(error: RequestEntityTooLarge) -> tuple[str, int]:
+        return render_template("error.html"), 413
+
+    @app.after_request
+    def response_headers(response: Response) -> Response:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'none'; style-src 'self'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'self'"
+        )
+        return response
+
+    return app
+
+
+==============================================================================
+ARCHIVO: cesar/web.py
+==============================================================================
+
+"""Adaptador HTTP: valida formularios y delega el cálculo al dominio."""
+
+import re
+
+from flask import Blueprint, current_app, render_template, request
+
+from .domain import ALPHABETS, CaesarCipher
+
+bp = Blueprint("main", __name__)
+MAX_SHIFT = 1_000_000
+
+
+class FormValidationError(ValueError):
+    """Entrada del formulario que requiere una corrección del usuario."""
+
+
+def validate_form(values: dict[str, str], max_length: int) -> CaesarCipher:
+    text = values["text"]
+    if not text.strip():
+        raise FormValidationError("Introduce un texto con algún carácter visible.")
+    if len(text) > max_length:
+        raise FormValidationError(f"El texto admite un máximo de {max_length} caracteres.")
+    if values["alphabet"] not in ALPHABETS:
+        raise FormValidationError("Selecciona un alfabeto válido.")
+    if values["operation"] not in {"encrypt", "decrypt"}:
+        raise FormValidationError("Selecciona cifrar o descifrar.")
+    raw_shift = values["shift"].strip()
+    if re.fullmatch(r"[+-]?[0-9]{1,7}", raw_shift) is None:
+        raise FormValidationError("El desplazamiento debe ser un número entero.")
+    shift = int(raw_shift)
+    if not -MAX_SHIFT <= shift <= MAX_SHIFT:
+        raise FormValidationError(f"Usa un desplazamiento entre {-MAX_SHIFT} y {MAX_SHIFT}.")
+    return CaesarCipher(shift, ALPHABETS[values["alphabet"]])
+
+
+@bp.route("/", methods=["GET", "POST"])
+def index() -> tuple[str, int]:
+    values = {"text": "", "shift": "3", "alphabet": "spanish", "operation": "encrypt"}
+    result = error = cipher = None
+    status = 200
+    max_length = current_app.config["MAX_TEXT_LENGTH"]
+
+    if request.method == "POST":
+        values = {key: request.form.get(key, "") for key in values}
+        try:
+            cipher = validate_form(values, max_length)
+            result = (
+                cipher.encrypt(values["text"])
+                if values["operation"] == "encrypt"
+                else cipher.decrypt(values["text"])
+            )
+        except FormValidationError as exc:
+            error = str(exc)
+            status = 400
+
+    return render_template(
+        "index.html",
+        values=values,
+        result=result,
+        error=error,
+        cipher=cipher,
+        max_length=max_length,
+        max_shift=MAX_SHIFT,
+    ), status
+
+
+==============================================================================
+ARCHIVO: cesar/templates/base.html
+==============================================================================
+
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}César · Laboratorio de criptografía{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="shell">
+    <header class="masthead">
+        <a class="brand" href="{{ url_for('main.index') }}">C / LAB</a>
+        <span>PYTHON + FLASK · 01</span>
+    </header>
+    <main>{% block content %}{% endblock %}</main>
+    <footer>Laboratorio de aprendizaje · Cifrado clásico · Sin historial de mensajes</footer>
+</div>
+</body>
+</html>
+
+
+==============================================================================
+ARCHIVO: cesar/templates/index.html
+==============================================================================
+
+{% extends "base.html" %}
+{% block content %}
+<section class="intro">
+    <p class="eyebrow">SUSTITUCIÓN POR DESPLAZAMIENTO</p>
+    <h1>Un alfabeto.<br>Otra perspectiva.</h1>
+    <p>Explora el cifrado César: elige un alfabeto, mueve sus letras y observa la transformación.</p>
+</section>
+<p class="notice"><strong>Uso educativo.</strong> César permite aprender criptografía, pero no protege información confidencial.</p>
+<div class="workspace">
+    <section class="panel">
+        <div class="section-label"><span>01 / ENTRADA</span><span>Configura el desplazamiento</span></div>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ url_for('main.index') }}">
+            <label for="text">Tu mensaje</label>
+            <textarea id="text" name="text" rows="7" maxlength="{{ max_length }}" required
+                      aria-describedby="text-help" placeholder="Por ejemplo: Hola, mundo.">
+{{ values.text }}</textarea>
+            <p id="text-help" class="hint">Hasta {{ max_length }} caracteres. Se conservan mayúsculas, espacios y signos.</p>
+            <div class="controls">
+                <div>
+                    <label for="alphabet">Alfabeto</label>
+                    <select id="alphabet" name="alphabet">
+                        <option value="spanish" {% if values.alphabet == 'spanish' %}selected{% endif %}>Español · 27 letras, con Ñ</option>
+                        <option value="latin" {% if values.alphabet == 'latin' %}selected{% endif %}>Latino · 26 letras</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="shift">Desplazamiento</label>
+                    <input id="shift" name="shift" type="number" step="1" min="{{ -max_shift }}"
+                           max="{{ max_shift }}" value="{{ values.shift }}" required>
+                </div>
+            </div>
+            <fieldset>
+                <legend>Operación</legend>
+                <label class="radio"><input type="radio" name="operation" value="encrypt"
+                    {% if values.operation == 'encrypt' %}checked{% endif %}> Cifrar</label>
+                <label class="radio"><input type="radio" name="operation" value="decrypt"
+                    {% if values.operation == 'decrypt' %}checked{% endif %}> Descifrar</label>
+            </fieldset>
+            <button type="submit">Transformar mensaje <span aria-hidden="true">↗</span></button>
+        </form>
+    </section>
+    <section class="panel output" aria-labelledby="output-title">
+        <div class="section-label"><span id="output-title">02 / RESULTADO</span><span>Desplazamiento circular</span></div>
+        {% if result is not none %}
+            <p class="result-meta">{{ 'CIFRADO' if values.operation == 'encrypt' else 'DESCIFRADO' }} ·
+                CLAVE {{ cipher.shift }} · EQUIVALENTE {{ cipher.effective_shift }} MÓDULO {{ cipher.alphabet.size }}</p>
+            <label for="result">Mensaje transformado</label>
+            <textarea id="result" rows="7" readonly spellcheck="false">
+{{ result }}</textarea>
+            <p class="hint">Para recuperar el mensaje, selecciona Descifrar con el mismo alfabeto y la misma clave.</p>
+            <details open>
+                <summary>Correspondencia de cifrado para esta clave</summary>
+                <p class="hint">Al descifrar recorremos esta correspondencia en sentido inverso.</p>
+                <div class="alphabet-map">
+                    <table>
+                        <caption class="sr-only">Alfabeto original y alfabeto desplazado</caption>
+                        <tr><th scope="row">Original</th>{% for char in cipher.alphabet.upper %}<td>{{ char }}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Cifrado</th>{% for char in cipher.encrypt(cipher.alphabet.upper) %}<td>{{ char }}</td>{% endfor %}</tr>
+                    </table>
+                </div>
+            </details>
+        {% else %}
+            <div class="empty-state"><span class="rotor" aria-hidden="true">A ↗ D</span>
+                <p>Tu resultado aparecerá aquí.</p>
+                <p class="hint">Una clave de 3 mueve A hasta D.<br>Al llegar al final, volvemos al principio.</p>
+            </div>
+        {% endif %}
+    </section>
+</div>
+<aside class="explanation">
+    <div><span class="eyebrow">LA REGLA</span><p class="formula">E(x) = (x + k) mod N</p></div>
+    <p>N es el número de letras y k el desplazamiento. Las vocales acentuadas precompuestas,
+        la ü, los números y los emojis quedan intactos. La ñ cambia en el modo español.
+        El programa procesa puntos de código Unicode sin normalización automática.</p>
+</aside>
+{% endblock %}
+
+
+==============================================================================
+ARCHIVO: cesar/templates/error.html
+==============================================================================
+
+{% extends "base.html" %}
+{% block title %}Petición demasiado grande · César{% endblock %}
+{% block content %}
+<section class="panel">
+    <p class="eyebrow">ERROR 413</p>
+    <h1>El mensaje es demasiado grande.</h1>
+    <p>Reduce el tamaño del formulario y vuelve a intentarlo.</p>
+    <a href="{{ url_for('main.index') }}">Volver al laboratorio</a>
+</section>
+{% endblock %}
+
+
+==============================================================================
+ARCHIVO: cesar/static/style.css
+==============================================================================
+
+:root { color-scheme: light; --ink: #142c2a; --muted: #51635f; --paper: #f5f5ee; --line: #cdd6cd; --accent: #cdf878; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.55 system-ui, sans-serif; }
+.shell { max-width: 1380px; padding: 0 40px; margin: auto; }
+.masthead { display: flex; align-items: center; justify-content: space-between; padding: 25px 0; border-bottom: 1px solid var(--line); }
+.brand { color: var(--ink); font-size: 22px; font-weight: 850; letter-spacing: -.06em; text-decoration: none; }
+.masthead > span, .eyebrow, .section-label, .result-meta { font: 11px/1.6 ui-monospace, monospace; letter-spacing: .1em; }
+.intro { padding: 38px 0 18px; }
+.eyebrow { font-weight: 700; }
+h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.04; letter-spacing: -.055em; margin: 14px 0 20px; }
+.intro > p:last-child { max-width: 620px; color: var(--muted); }
+.notice { padding: 13px 18px; background: #e7eddc; border-left: 3px solid #4d691f; font-size: 14px; margin: 0 0 25px; }
+.workspace { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); background: #fff; }
+.panel { padding: 26px; min-width: 0; }
+.output { border-left: 1px solid var(--line); background: #f9fbf5; }
+.section-label { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 22px; }
+.section-label > span:first-child { font-weight: 700; color: var(--ink); }
+label, legend { display: block; font-size: 14px; font-weight: 650; margin-bottom: 8px; }
+textarea, input[type=number], select { width: 100%; border: 1px solid #b9c6ba; border-radius: 3px; background: white; color: var(--ink); padding: 12px; font: inherit; }
+textarea { resize: vertical; font: 16px/1.65 ui-monospace, monospace; min-height: 170px; }
+textarea[readonly] { background: #fff; }
+:focus-visible { outline: 3px solid #507223; outline-offset: 3px; }
+.hint { font-size: 12px; color: var(--muted); margin: 7px 0 19px; }
+.controls { display: grid; grid-template-columns: 1.4fr 1fr; gap: 15px; }
+fieldset { border: 0; margin: 20px 0; padding: 0; }
+.radio { display: inline-flex; align-items: center; gap: 8px; margin-right: 24px; font-weight: 500; }
+input[type=radio] { accent-color: #244b22; width: 17px; height: 17px; }
+button { width: 100%; padding: 14px 18px; display: flex; justify-content: space-between; border: 1px solid var(--ink); background: var(--ink); color: white; border-radius: 3px; cursor: pointer; font: 650 15px system-ui, sans-serif; }
+button:hover { background: #284d3d; }
+button span { color: var(--accent); }
+.empty-state { text-align: center; padding: 65px 0; }
+.rotor { display: inline-block; padding: 15px 22px; background: var(--accent); font: 32px ui-monospace, monospace; border-radius: 3px; transform: rotate(-4deg); margin-bottom: 15px; }
+.result-meta { color: #365723; margin-bottom: 22px; }
+.error { padding: 12px; background: #fff1ea; color: #832a11; border-left: 3px solid #a33617; }
+summary { font-size: 13px; font-weight: 650; cursor: pointer; }
+.alphabet-map { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
+th, td { border: 1px solid var(--line); padding: 7px; text-align: center; }
+th { background: #e8eedf; }
+.explanation { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin: 27px 0; align-items: center; }
+.explanation > p { color: var(--muted); font-size: 13px; }
+.formula { font: 23px ui-monospace, monospace; margin: 10px 0; }
+footer { padding: 20px 0 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 800px) {
+    .shell { padding: 0 18px; }
+    .masthead > span { font-size: 9px; }
+    .workspace, .explanation { grid-template-columns: 1fr; }
+    .output { border-left: 0; border-top: 1px solid var(--line); }
+    .panel { padding: 20px; }
+    .explanation { gap: 0; }
+    .controls { grid-template-columns: 1fr; }
+    .empty-state { padding: 30px 0; }
+}
+
+
+==============================================================================
+ARCHIVO: tests/test_domain.py
+==============================================================================
+
+"""Vectores conocidos, contratos y propiedades del cifrado."""
+
+import random
+
+import pytest
+
+from cesar.domain import LATIN, SPANISH, Alphabet, CaesarCipher
+
+
+@pytest.mark.parametrize(
+    ("alphabet", "shift", "text", "expected"),
+    [
+        (LATIN, 3, "ABC XYZ abc xyz", "DEF ABC def abc"),
+        (LATIN, 3, "Hola, mundo!", "Krod, pxqgr!"),
+        (SPANISH, 3, "Hola, mundo!", "Krñd, oxpgr!"),
+        (SPANISH, 1, "NÑZ nñz", "ÑOA ñoa"),
+        (SPANISH, -1, "AÑO", "ZNÑ"),
+        (LATIN, 29, "ABC", "DEF"),
+        (SPANISH, 27, "Mañana", "Mañana"),
+        (LATIN, 0, "", ""),
+        (SPANISH, 3, "áéíóúü 123! 🙂\n", "áéíóúü 123! 🙂\n"),
+        (LATIN, 3, "Ññ", "Ññ"),
+    ],
+)
+def test_known_vectors(alphabet, shift, text, expected):
+    cipher = CaesarCipher(shift, alphabet)
+    assert cipher.encrypt(text) == expected
+    assert cipher.decrypt(expected) == text
+
+
+@pytest.mark.parametrize("alphabet", [LATIN, SPANISH])
+def test_round_trip_for_every_effective_key(alphabet):
+    text = alphabet.upper + alphabet.upper.lower() + " áéü\t\n🙂 n\u0303 K\u0303"
+    for shift in range(-2 * alphabet.size, 2 * alphabet.size + 1):
+        cipher = CaesarCipher(shift, alphabet)
+        assert cipher.decrypt(cipher.encrypt(text)) == text
+        assert len(cipher.encrypt(text)) == len(text)
+
+
+def test_round_trip_with_deterministic_unicode_samples():
+    rng = random.Random(42)
+    for alphabet in (LATIN, SPANISH):
+        for _ in range(100):
+            text = "".join(chr(rng.randrange(0x110000)) for _ in range(80))
+            text += "AnZñK\u0303"
+            cipher = CaesarCipher(rng.randrange(-(10**30), 10**30), alphabet)
+            assert cipher.decrypt(cipher.encrypt(text)) == text
+
+
+@pytest.mark.parametrize("shift", [True, False, 1.5, "3", None])
+def test_rejects_non_integer_keys(shift):
+    with pytest.raises(TypeError):
+        CaesarCipher(shift)
+
+
+@pytest.mark.parametrize("symbols", ["", "A", "AAB", "abc", "AB1", "Aİ", "Aǅ"])
+def test_rejects_invalid_alphabets(symbols):
+    with pytest.raises(ValueError):
+        Alphabet(symbols)
+
+
+def test_rejects_incorrect_types():
+    with pytest.raises(TypeError):
+        Alphabet(123)
+    with pytest.raises(TypeError):
+        CaesarCipher(3, "ABC")
+    with pytest.raises(TypeError):
+        CaesarCipher().encrypt(None)
+
+
+==============================================================================
+ARCHIVO: tests/test_web.py
+==============================================================================
+
+"""Pruebas HTTP sin arrancar un servidor real."""
+
+import pytest
+
+from cesar import create_app
+
+
+@pytest.fixture
+def client():
+    return create_app({"TESTING": True}).test_client()
+
+
+def form(**changes):
+    return dict(text="Hola, mundo!", shift="3", alphabet="latin", operation="encrypt") | changes
+
+
+def test_page_and_stylesheet(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert 'lang="es"' in response.text
+    assert client.get("/static/style.css").status_code == 200
+
+
+def test_encrypt_and_decrypt(client):
+    response = client.post("/", data=form())
+    assert response.status_code == 200
+    assert "Krod, pxqgr!" in response.text
+    response = client.post("/", data=form(text="Krod, pxqgr!", operation="decrypt"))
+    assert response.status_code == 200
+    assert 'readonly spellcheck="false">\nHola, mundo!</textarea>' in response.text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"text": ""},
+        {"text": "   "},
+        {"text": "a" * 10_001},
+        {"shift": "3.5"},
+        {"shift": "abc"},
+        {"shift": "1_0"},
+        {"shift": "1000001"},
+        {"shift": "-1000001"},
+        {"shift": "9" * 5000},
+        {"alphabet": "unknown"},
+        {"operation": "erase"},
+    ],
+)
+def test_rejects_invalid_forms(client, changes):
+    response = client.post("/", data=form(**changes))
+    assert response.status_code == 400
+    assert 'role="alert"' in response.text
+
+
+def test_missing_fields(client):
+    assert client.post("/", data={}).status_code == 400
+
+
+def test_keeps_whitespace_and_escapes_html(client):
+    text = '  <script>alert("x")</script>\n  '
+    response = client.post("/", data=form(text=text, shift="0"))
+    assert response.status_code == 200
+    assert "<script>" not in response.text
+    assert "  &lt;script&gt;" in response.text
+    assert "&lt;/script&gt;\n  </textarea>" in response.text
+
+
+def test_accepts_character_limit_and_key_boundaries(client):
+    for shift in ("-1000000", "+1000000", "0"):
+        assert client.post("/", data=form(text="a" * 10_000, shift=shift)).status_code == 200
+
+
+def test_request_limit_and_security_headers(client):
+    response = client.post("/", data=form(text="a" * 300_000))
+    assert response.status_code == 413
+    assert "demasiado grande" in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "script-src 'none'" in response.headers["Content-Security-Policy"]
+
+
+def test_factories_do_not_share_configuration():
+    small = create_app({"TESTING": True, "MAX_TEXT_LENGTH": 2})
+    normal = create_app({"TESTING": True})
+    assert small.test_client().post("/", data=form()).status_code == 400
+    assert normal.test_client().post("/", data=form()).status_code == 200
+
+
+==============================================================================
+ARCHIVO: README.md
+==============================================================================
+
+# César Flask · Laboratorio de criptografía
+
+Proyecto didáctico original en Python con interfaz Flask, orientación a objetos y pruebas automatizadas. Preparado para abrir, ejecutar y depurar en PyCharm.
+
+El cifrado César tiene un espacio de claves muy pequeño. Utiliza este proyecto para aprender programación y criptografía clásica; no para proteger información confidencial.
+
+## Requisitos y versiones comprobadas
+
+- Python 3.12.14, Flask 3.1.3.
+- Pruebas: pytest 9.2.0. Revisión de código: Ruff 0.17.6.
+- Un navegador moderno y PyCharm con un intérprete Python configurado.
+- No requiere MySQL, SQLite, Node.js, JavaScript, variables de entorno ni una SECRET_KEY.
+
+Las dependencias directas están fijadas en requirements.txt y requirements-dev.txt. requirements-lock.txt fija también las dependencias transitivas del entorno de ejecución comprobado. El entorno virtual debe crearse en cada equipo; no se incluye en el ZIP.
+
+## Inicio en Ubuntu / Linux / macOS
+
+Abre una terminal dentro de la carpeta que contiene run.py:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-lock.txt
+python run.py
+```
+
+Visita http://127.0.0.1:5000/ en el equipo donde ejecutas el programa. Detén el servidor con Ctrl+C.
+
+En Ubuntu, si falla la creación del entorno por falta de venv, instala el paquete correspondiente a tu Python, por ejemplo `sudo apt install python3-venv` para el intérprete predeterminado. Usa Python 3.12 para reproducir exactamente la versión comprobada.
+
+## Inicio en Windows, sin activar el entorno
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+.venv\Scripts\python.exe run.py
+```
+
+## PyCharm
+
+1. Descomprime el ZIP y selecciona File → Open. Abre la carpeta cesar_flask que contiene run.py.
+2. Configura el intérprete del proyecto: crea un Virtualenv con Python 3.12 dentro de .venv o selecciona uno existente. No heredes paquetes globales.
+3. Si ya creaste el entorno desde la terminal, selecciona .venv/bin/python en Linux/macOS o .venv\Scripts\python.exe en Windows.
+4. Abre Terminal dentro de PyCharm e instala requirements-lock.txt con el Python seleccionado.
+5. Abre run.py y selecciona Run. También se incluye la configuración compartida `.run/Cesar_Flask.run.xml`, que usa el intérprete del proyecto y rutas relativas a su raíz.
+6. Si la configuración compartida no aparece, crea una configuración Python: Script path = run.py, Working directory = carpeta cesar_flask, Interpreter = .venv.
+7. Para depurar, coloca un punto de interrupción en CaesarCipher._transform y ejecuta Debug sobre run.py. El recargador de Flask está desactivado en este punto de entrada para mantener un solo proceso.
+
+No dependes del asistente específico de proyectos Flask: puedes abrirlo como proyecto Python y ejecutar run.py. Los nombres de algunos menús cambian entre versiones de PyCharm. El proyecto se comprobó con Python y el cliente HTTP de Flask. No se ejecutó el IDE PyCharm ni se completó la inspección visual en un navegador en este entorno.
+
+## Desarrollo y pruebas
+
+Con el entorno activado y desde la raíz del proyecto:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+python -m ruff check .
+```
+
+Para recarga automática durante el desarrollo local:
+
+```bash
+python -m flask --app cesar:create_app run --debug
+```
+
+Usa `python run.py` para depurar con PyCharm. El servidor de desarrollo de Flask no es un despliegue de producción. La guía amplía las consideraciones para un eventual despliegue.
+
+## Funcionalidad
+
+- Cifrado y descifrado con la misma clave y el mismo alfabeto.
+- Alfabeto latino moderno de 26 letras y variante española de 27 letras, con Ñ después de N.
+- Desplazamientos positivos, cero y negativos.
+- Conservación de mayúsculas y minúsculas.
+- Los puntos de código ajenos al alfabeto permanecen intactos.
+- Correspondencia visual de los alfabetos y clave equivalente módulo N.
+- Formulario con límite de 10.000 puntos de código y claves entre -1.000.000 y 1.000.000.
+- Respuesta HTTP 400 para formularios inválidos y 413 para peticiones demasiado grandes.
+- Sin historial persistente de mensajes, servicios externos ni cookies de sesión.
+
+## Ejemplos comprobados
+
+| Alfabeto | Clave | Entrada | Cifrado |
+| --- | ---: | --- | --- |
+| Latino | 3 | Hola, mundo! | Krod, pxqgr! |
+| Español | 3 | Hola, mundo! | Krñd, oxpgr! |
+| Español | 1 | NÑZ nñz | ÑOA ñoa |
+| Español | -1 | AÑO | ZNÑ |
+| Español | 27 | Mañana | Mañana |
+
+## Organización
+
+| Ruta | Responsabilidad |
+| --- | --- |
+| run.py | Punto de entrada de ejecución y depuración |
+| cesar/domain.py | Alphabet y CaesarCipher; no importa Flask |
+| cesar/web.py | Blueprint, validación del formulario y vista HTTP |
+| `cesar/__init__.py` | Factoría, límites de petición y cabeceras |
+| cesar/templates/ | Plantillas Jinja con escape automático |
+| cesar/static/style.css | Estilos adaptables a escritorio y móvil |
+| tests/ | Vectores conocidos, propiedades y pruebas HTTP |
+| docs/TUTORIAL.md | Explicación didáctica extensa y fuentes |
+| docs/Guia_Cesar_Flask.html | Guía autónoma con todo el código fuente |
+| docs/FUENTE_COMPLETA.txt | Listado concatenado de los archivos fuente y configuración |
+| .run/Cesar_Flask.run.xml | Configuración compartida de PyCharm |
+
+## Contrato Unicode
+
+El núcleo opera sobre cadenas str, sin convertir todo el mensaje a mayúsculas y sin eliminar tildes. Tampoco normaliza Unicode automáticamente. Para cualquier cadena str aceptada y una configuración válida se cumple `decrypt(encrypt(text)) == text`.
+
+Una ñ precompuesta y la secuencia n + tilde combinante pueden verse iguales y contener puntos de código distintos. La primera participa en el alfabeto español; en la segunda se transforma la n y se conserva la marca combinante. La guía explica esta decisión. Los formularios y los navegadores pueden normalizar los finales de línea; la garantía del núcleo se refiere a la cadena Python recibida.
+
+## Límites de uso
+
+El núcleo acepta cadenas vacías y enteros Python de cualquier magnitud. La interfaz impone restricciones para ofrecer una interacción clara y acotar recursos. Los límites del atributo HTML maxlength se cuentan según las reglas del navegador y pueden ser más restrictivos con emojis; el servidor aplica len() sobre la cadena Python.
+
+La aplicación no guarda mensajes. Al usar Flask el servidor recibe el texto del formulario; por eso se ejecuta localmente por defecto. La cabecera no-store evita la caché HTTP ordinaria, pero no equivale a borrado forense ni controla extensiones, capturas o el historial de formularios del navegador.
+
+No hay sesión ni modificaciones de estado persistente. Si amplías el proyecto con cuentas o historial, incorpora las medidas de autenticación, CSRF y almacenamiento que requieran esas funciones.
+
+## Fuentes oficiales
+
+Consulta las referencias enlazadas y su relación con cada decisión en docs/TUTORIAL.md. La implementación y la explicación se redactaron para este proyecto; no se copiaron de un tutorial externo.
+

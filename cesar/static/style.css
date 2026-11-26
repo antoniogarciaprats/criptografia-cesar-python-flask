@@ -1,0 +1,54 @@
+:root { color-scheme: light; --ink: #142c2a; --muted: #51635f; --paper: #f5f5ee; --line: #cdd6cd; --accent: #cdf878; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.55 system-ui, sans-serif; }
+.shell { max-width: 1380px; padding: 0 40px; margin: auto; }
+.masthead { display: flex; align-items: center; justify-content: space-between; padding: 25px 0; border-bottom: 1px solid var(--line); }
+.brand { color: var(--ink); font-size: 22px; font-weight: 850; letter-spacing: -.06em; text-decoration: none; }
+.masthead > span, .eyebrow, .section-label, .result-meta { font: 11px/1.6 ui-monospace, monospace; letter-spacing: .1em; }
+.intro { padding: 38px 0 18px; }
+.eyebrow { font-weight: 700; }
+h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.04; letter-spacing: -.055em; margin: 14px 0 20px; }
+.intro > p:last-child { max-width: 620px; color: var(--muted); }
+.notice { padding: 13px 18px; background: #e7eddc; border-left: 3px solid #4d691f; font-size: 14px; margin: 0 0 25px; }
+.workspace { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); background: #fff; }
+.panel { padding: 26px; min-width: 0; }
+.output { border-left: 1px solid var(--line); background: #f9fbf5; }
+.section-label { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 22px; }
+.section-label > span:first-child { font-weight: 700; color: var(--ink); }
+label, legend { display: block; font-size: 14px; font-weight: 650; margin-bottom: 8px; }
+textarea, input[type=number], select { width: 100%; border: 1px solid #b9c6ba; border-radius: 3px; background: white; color: var(--ink); padding: 12px; font: inherit; }
+textarea { resize: vertical; font: 16px/1.65 ui-monospace, monospace; min-height: 170px; }
+textarea[readonly] { background: #fff; }
+:focus-visible { outline: 3px solid #507223; outline-offset: 3px; }
+.hint { font-size: 12px; color: var(--muted); margin: 7px 0 19px; }
+.controls { display: grid; grid-template-columns: 1.4fr 1fr; gap: 15px; }
+fieldset { border: 0; margin: 20px 0; padding: 0; }
+.radio { display: inline-flex; align-items: center; gap: 8px; margin-right: 24px; font-weight: 500; }
+input[type=radio] { accent-color: #244b22; width: 17px; height: 17px; }
+button { width: 100%; padding: 14px 18px; display: flex; justify-content: space-between; border: 1px solid var(--ink); background: var(--ink); color: white; border-radius: 3px; cursor: pointer; font: 650 15px system-ui, sans-serif; }
+button:hover { background: #284d3d; }
+button span { color: var(--accent); }
+.empty-state { text-align: center; padding: 65px 0; }
+.rotor { display: inline-block; padding: 15px 22px; background: var(--accent); font: 32px ui-monospace, monospace; border-radius: 3px; transform: rotate(-4deg); margin-bottom: 15px; }
+.result-meta { color: #365723; margin-bottom: 22px; }
+.error { padding: 12px; background: #fff1ea; color: #832a11; border-left: 3px solid #a33617; }
+summary { font-size: 13px; font-weight: 650; cursor: pointer; }
+.alphabet-map { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
+th, td { border: 1px solid var(--line); padding: 7px; text-align: center; }
+th { background: #e8eedf; }
+.explanation { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin: 27px 0; align-items: center; }
+.explanation > p { color: var(--muted); font-size: 13px; }
+.formula { font: 23px ui-monospace, monospace; margin: 10px 0; }
+footer { padding: 20px 0 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 800px) {
+    .shell { padding: 0 18px; }
+    .masthead > span { font-size: 9px; }
+    .workspace, .explanation { grid-template-columns: 1fr; }
+    .output { border-left: 0; border-top: 1px solid var(--line); }
+    .panel { padding: 20px; }
+    .explanation { gap: 0; }
+    .controls { grid-template-columns: 1fr; }
+    .empty-state { padding: 30px 0; }
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}César · Laboratorio de criptografía{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="shell">
+    <header class="masthead">
+        <a class="brand" href="{{ url_for('main.index') }}">C / LAB</a>
+        <span>PYTHON + FLASK · 01</span>
+    </header>
+    <main>{% block content %}{% endblock %}</main>
+    <footer>Laboratorio de aprendizaje · Cifrado clásico · Sin historial de mensajes</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="intro">
+    <p class="eyebrow">SUSTITUCIÓN POR DESPLAZAMIENTO</p>
+    <h1>Un alfabeto.<br>Otra perspectiva.</h1>
+    <p>Explora el cifrado César: elige un alfabeto, mueve sus letras y observa la transformación.</p>
+</section>
+<p class="notice"><strong>Uso educativo.</strong> César permite aprender criptografía, pero no protege información confidencial.</p>
+<div class="workspace">
+    <section class="panel">
+        <div class="section-label"><span>01 / ENTRADA</span><span>Configura el desplazamiento</span></div>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ url_for('main.index') }}">
+            <label for="text">Tu mensaje</label>
+            <textarea id="text" name="text" rows="7" maxlength="{{ max_length }}" required
+                      aria-describedby="text-help" placeholder="Por ejemplo: Hola, mundo.">
+{{ values.text }}</textarea>
+            <p id="text-help" class="hint">Hasta {{ max_length }} caracteres. Se conservan mayúsculas, espacios y signos.</p>
+            <div class="controls">
+                <div>
+                    <label for="alphabet">Alfabeto</label>
+                    <select id="alphabet" name="alphabet">
+                        <option value="spanish" {% if values.alphabet == 'spanish' %}selected{% endif %}>Español · 27 letras, con Ñ</option>
+                        <option value="latin" {% if values.alphabet == 'latin' %}selected{% endif %}>Latino · 26 letras</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="shift">Desplazamiento</label>
+                    <input id="shift" name="shift" type="number" step="1" min="{{ -max_shift }}"
+                           max="{{ max_shift }}" value="{{ values.shift }}" required>
+                </div>
+            </div>
+            <fieldset>
+                <legend>Operación</legend>
+                <label class="radio"><input type="radio" name="operation" value="encrypt"
+                    {% if values.operation == 'encrypt' %}checked{% endif %}> Cifrar</label>
+                <label class="radio"><input type="radio" name="operation" value="decrypt"
+                    {% if values.operation == 'decrypt' %}checked{% endif %}> Descifrar</label>
+            </fieldset>
+            <button type="submit">Transformar mensaje <span aria-hidden="true">↗</span></button>
+        </form>
+    </section>
+    <section class="panel output" aria-labelledby="output-title">
+        <div class="section-label"><span id="output-title">02 / RESULTADO</span><span>Desplazamiento circular</span></div>
+        {% if result is not none %}
+            <p class="result-meta">{{ 'CIFRADO' if values.operation == 'encrypt' else 'DESCIFRADO' }} ·
+                CLAVE {{ cipher.shift }} · EQUIVALENTE {{ cipher.effective_shift }} MÓDULO {{ cipher.alphabet.size }}</p>
+            <label for="result">Mensaje transformado</label>
+            <textarea id="result" rows="7" readonly spellcheck="false">
+{{ result }}</textarea>
+            <p class="hint">Para recuperar el mensaje, selecciona Descifrar con el mismo alfabeto y la misma clave.</p>
+            <details open>
+                <summary>Correspondencia de cifrado para esta clave</summary>
+                <p class="hint">Al descifrar recorremos esta correspondencia en sentido inverso.</p>
+                <div class="alphabet-map">
+                    <table>
+                        <caption class="sr-only">Alfabeto original y alfabeto desplazado</caption>
+                        <tr><th scope="row">Original</th>{% for char in cipher.alphabet.upper %}<td>{{ char }}</td>{% endfor %}</tr>
+                        <tr><th scope="row">Cifrado</th>{% for char in cipher.encrypt(cipher.alphabet.upper) %}<td>{{ char }}</td>{% endfor %}</tr>
+                    </table>
+                </div>
+            </details>
+        {% else %}
+            <div class="empty-state"><span class="rotor" aria-hidden="true">A ↗ D</span>
+                <p>Tu resultado aparecerá aquí.</p>
+                <p class="hint">Una clave de 3 mueve A hasta D.<br>Al llegar al final, volvemos al principio.</p>
+            </div>
+        {% endif %}
+    </section>
+</div>
+<aside class="explanation">
+    <div><span class="eyebrow">LA REGLA</span><p class="formula">E(x) = (x + k) mod N</p></div>
+    <p>N es el número de letras y k el desplazamiento. Las vocales acentuadas precompuestas,
+        la ü, los números y los emojis quedan intactos. La ñ cambia en el modo español.
+        El programa procesa puntos de código Unicode sin normalización automática.</p>
+</aside>
+{% endblock %}
